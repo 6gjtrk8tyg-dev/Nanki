@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>俺の同期アンキ v7.0 (最終進化)</title>
+    <style>
+        body { font-family: sans-serif; text-align: center; background: #1a1a1a; color: white; margin: 0; padding: 20px; }
+        .card { background: #333; width: 90%; min-height: 250px; margin: 20px auto; display: flex; flex-direction: column; align-items: center; justify-content: center; font-size: 24px; border-radius: 20px; box-shadow: 0 8px 16px rgba(0,0,0,0.5); border: 2px solid #444; padding: 20px; box-sizing: border-box; }
+        .sentence { font-size: 16px; color: #aaa; margin-top: 20px; font-style: italic; border-top: 1px solid #555; padding-top: 10px; width: 100%; }
+        button { background: #007bff; color: white; border: none; padding: 15px 30px; font-size: 18px; border-radius: 10px; margin: 10px; cursor: pointer; width: 80%; }
+        .status { font-size: 12px; color: #888; }
+    </style>
+</head>
+<body>
+
+    <h2>My Anki v7.0</h2>
+    <div id="status" class="status">通信中...</div>
+    
+    <div class="card" onclick="flip()">
+        <div id="display">タップして開始</div>
+        <div id="sentence-display" class="sentence" style="display:none;"></div>
+    </div>
+    
+    <button onclick="nextCard()">次のカード（ランダム）</button>
+
+    <script>
+        // あなたのスプレッドシートID
+        const SPREADSHEET_ID = '1-qa189EbGt89FOplqn9ijdfbboLaGloSV1gECUuWhmY';
+
+        let tangoData = [];
+        let index = 0;
+        let isFront = true;
+        async function loadSheetData() {
+            const url = `https://docs.google.com/spreadsheets/d/${SPREADSHEET_ID}/export?format=csv&gid=0`;
+            
+            try {
+                const response = await fetch(url);
+                const csvText = await response.text();
+                
+                // 改行コードが混在していても大丈夫なように分割
+                const rows = csvText.split(/\r?\n/);
+                tangoData = [];
+
+                rows.forEach((row, idx) => {
+                    // Googleのシステムコードが含まれる行、または空行を徹底排除
+                    if (idx === 0 || row.includes('<!DOCTYPE') || row.includes('var ') || row.trim() === "") return;
+                    
+                    // カンマで分割し、1つ1つの項目から「"」「`」「改行」「空白」を徹底的に除去
+                    const cols = row.split(',').map(c => 
+                        c.replace(/["`\r\n]/g, '').trim()
+                    );
+                    
+                    // A列（単語）とB列（意味）がちゃんと存在する場合のみ採用
+                    if (cols.length >= 2 && cols[0] !== "") {
+                        tangoData.push({ 
+                            q: cols[0], 
+                            a: cols[1], 
+                            // 3列目以降（例文）も同様に掃除して結合
+                            s: cols.slice(2).join(', ').replace(/["`\r\n]/g, '').trim()
+                        });
+                    }
+                });
+
+                document.getElementById("status").innerText = `成功！ 合計: ${tangoData.length}語`;
+                nextCard();
+            } catch (e) {
+                document.getElementById("status").innerText = "接続エラー";
+            }
+        }
+
+        
+
+        function flip() {
+            if (tangoData.length === 0) return;
+            isFront = !isFront;
+            
+            const display = document.getElementById("display");
+            const sDisplay = document.getElementById("sentence-display");
+            const qText = tangoData[index].q;
+            const aText = tangoData[index].a;
+            const sText = tangoData[index].s;
+
+            display.innerText = isFront ? qText : aText;
+            document.querySelector(".card").style.background = isFront ? "#333" : "#0056b3";
+
+            if (sText) {
+                sDisplay.innerText = sText;
+                sDisplay.style.display = "block";
+            } else {
+                sDisplay.style.display = "none";
+            }
+
+            if (isFront) {
+                const uttr = new SpeechSynthesisUtterance(qText);
+                uttr.lang = 'en-US';
+                speechSynthesis.speak(uttr);
+                if (sText) {
+                    const sUttr = new SpeechSynthesisUtterance(sText);
+                    sUttr.lang = 'en-US';
+                    sUttr.rate = 0.9;
+                    speechSynthesis.speak(sUttr);
+                }
+            }
+        }
+
+        function nextCard() {
+            if (tangoData.length === 0) return;
+            index = Math.floor(Math.random() * tangoData.length);
+            isFront = true;
+            document.getElementById("display").innerText = tangoData[index].q;
+            document.getElementById("sentence-display").style.display = "none";
+            document.querySelector(".card").style.background = "#333";
+        }
+
+        loadSheetData();
+    </script>
+</body>
+</html>
